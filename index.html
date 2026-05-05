@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f4f7f6; font-family: 'Segoe UI', sans-serif; }
+    .card { border: none; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+    .card-menu { cursor: pointer; transition: 0.2s; border: 2px solid transparent; }
+    .card-menu:hover { transform: translateY(-3px); border-color: #0d6efd; background-color: #f8f9ff; }
+    .navbar { background: white; border-bottom: 1px solid #eee; }
+    #content-area { margin-bottom: 80px; }
+    .btn-jam { min-width: 45px; }
+  </style>
+</head>
+<body>
+
+  <div id="app" class="container mt-4">
+    
+    <!-- HALAMAN LOGIN -->
+    <div id="login-view" class="row justify-content-center">
+      <div class="col-md-4 mt-5">
+        <div class="card p-4 shadow-sm">
+          <div class="text-center mb-4">
+            <h2 class="fw-bold text-primary">Si-Guru</h2>
+            <p class="text-muted small">Sistem Informasi Guru & Kelas</p>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" id="username" class="form-control" placeholder="Masukkan username">
+          </div>
+          <div class="mb-4">
+            <label class="form-label">Password</label>
+            <input type="password" id="pass" class="form-control" placeholder="••••••••">
+          </div>
+          <button onclick="login()" id="login-btn" class="btn btn-primary w-100 py-2">Masuk</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD UTAMA -->
+    <div id="main-view" style="display:none;">
+      <nav class="navbar p-3 rounded mb-4 d-flex justify-content-between align-items-center">
+        <div>
+          <span class="text-muted small">Selamat bekerja,</span>
+          <h5 class="mb-0 fw-bold" id="display-name">Nama User</h5>
+        </div>
+        <button onclick="logout()" class="btn btn-outline-danger btn-sm rounded-pill px-3">Log Out</button>
+      </nav>
+
+      <!-- Grid Menu -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="card p-3 text-center card-menu" onclick="loadView('absensi')">
+            <div class="fs-2 mb-1">📅</div>
+            <div class="small fw-bold">Absensi</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3 role-guru">
+          <div class="card p-3 text-center card-menu" onclick="loadView('jurnal')">
+            <div class="fs-2 mb-1">📖</div>
+            <div class="small fw-bold">Jurnal</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3 role-guru">
+          <div class="card p-3 text-center card-menu" onclick="loadView('nilai')">
+            <div class="fs-2 mb-1">📝</div>
+            <div class="small fw-bold">Input Nilai</div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3 role-guru">
+          <div class="card p-3 text-center card-menu" onclick="alert('Fitur Export Excel sedang disiapkan!')">
+            <div class="fs-2 mb-1">📊</div>
+            <div class="small fw-bold">Rekap/Export</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Area Form Dinamis -->
+      <div id="content-area"></div>
+    </div>
+
+  </div>
+
+  <script>
+    let userData = {};
+
+    function login() {
+      const btn = document.getElementById('login-btn');
+      const user = document.getElementById('username').value;
+      const pass = document.getElementById('pass').value;
+
+      if(!user || !pass) return alert("Lengkapi data login!");
+      
+      btn.innerHTML = "Memverifikasi...";
+      btn.disabled = true;
+
+      google.script.run.withSuccessHandler(res => {
+        btn.innerHTML = "Masuk";
+        btn.disabled = false;
+
+        if(res.status === 'success') {
+          userData = res;
+          document.getElementById('login-view').style.display = 'none';
+          document.getElementById('main-view').style.display = 'block';
+          document.getElementById('display-name').innerText = res.nama;
+
+          // Batasi menu untuk Pengurus Kelas
+          if(res.role === 'pengurus_kelas') {
+            document.querySelectorAll('.role-guru').forEach(el => el.style.display = 'none');
+          }
+        } else {
+          alert("Username atau Password salah!");
+        }
+      }).checkLogin(user, pass);
+    }
+
+    function loadView(view) {
+      const area = document.getElementById('content-area');
+      area.innerHTML = `<div class="text-center p-5"><div class="spinner-border text-primary"></div></div>`;
+      
+      if(view === 'absensi') {
+        const kelasTarget = "XI-IPA 1"; // Contoh, nanti bisa dinamis
+        google.script.run.withSuccessHandler(siswa => renderAbsensi(siswa, kelasTarget)).getSiswaByKelas(kelasTarget);
+      } else if(view === 'jurnal') {
+        renderJurnal();
+      } else {
+        area.innerHTML = `<div class="alert alert-secondary">Menu ${view} masih dalam pengembangan.</div>`;
+      }
+    }
+
+    // --- FITUR ABSENSI ---
+    function renderAbsensi(siswa, kelas) {
+      let html = `
+        <div class="card p-4">
+          <h5 class="fw-bold mb-3">Absensi: ${kelas}</h5>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Nama Siswa</th><th width="120">Status</th></tr></thead>
+              <tbody>`;
+      
+      siswa.forEach((s, i) => {
+        html += `
+          <tr>
+            <td class="small">${s.nama}</td>
+            <td>
+              <select id="status-${i}" class="form-select form-select-sm border-primary">
+                <option value="Hadir" selected>Hadir</option>
+                <option value="Izin">Izin</option>
+                <option value="Sakit">Sakit</option>
+                <option value="Alpa">Alpa</option>
+              </select>
+              <input type="hidden" id="nis-${i}" value="${s.nis}">
+            </td>
+          </tr>`;
+      });
+
+      html += `</tbody></table></div>
+        <button onclick="saveAbsensi(${siswa.length}, '${kelas}')" class="btn btn-success w-100 mt-2">Simpan Absensi</button>
+      </div>`;
+      document.getElementById('content-area').innerHTML = html;
+    }
+
+    function saveAbsensi(total, kelas) {
+      let data = [];
+      for(let i=0; i<total; i++) {
+        data.push({
+          nis: document.getElementById(`nis-${i}`).value,
+          status: document.getElementById(`status-${i}`).value
+        });
+      }
+      google.script.run.withSuccessHandler(msg => {
+        alert(msg);
+        document.getElementById('content-area').innerHTML = `<div class="alert alert-success">${msg}</div>`;
+      }).saveAbsensi(data, kelas, userData.username);
+    }
+
+    // --- FITUR JURNAL ---
+    function renderJurnal() {
+      let html = `
+        <div class="card p-4 shadow-sm">
+          <h5 class="fw-bold mb-3">Input Jurnal Mengajar</h5>
+          
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">JAM KE:</label><br>
+            <div class="d-flex flex-wrap gap-2">`;
+      
+      for(let j=1; j<=8; j++) {
+        html += `
+          <input type="checkbox" class="btn-check jam-pilih" id="jam-${j}" value="${j}" autocomplete="off">
+          <label class="btn btn-outline-primary btn-sm btn-jam" for="jam-${j}">${j}</label>`;
+      }
+
+      html += `
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">MATERI PEMBELAJARAN</label>
+            <textarea id="materi" class="form-control" rows="3" placeholder="Tuliskan bahasan hari ini..."></textarea>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">KETERANGAN / CATATAN</label>
+            <input type="text" id="ket_jurnal" class="form-control" placeholder="Misal: Siswa aktif, alat lengkap">
+          </div>
+
+          <button class="btn btn-primary w-100 py-2 fw-bold" onclick="simpanJurnal()">Simpan ke Jurnal</button>
+        </div>`;
+      document.getElementById('content-area').innerHTML = html;
+    }
+
+    function simpanJurnal() {
+      const jamDipilih = [];
+      document.querySelectorAll('.jam-pilih:checked').forEach(cb => jamDipilih.push(cb.value));
+
+      const data = {
+        jamke: jamDipilih.join(', '),
+        kelas: "XI-IPA 1", // Sementara, nanti sesuaikan dengan mapping
+        materi: document.getElementById('materi').value,
+        keterangan: document.getElementById('ket_jurnal').value
+      };
+
+      if(jamDipilih.length === 0 || !data.materi) return alert("Jam dan Materi wajib diisi!");
+
+      google.script.run.withSuccessHandler(msg => {
+        alert(msg);
+        document.getElementById('content-area').innerHTML = `<div class="alert alert-success">${msg}</div>`;
+      }).saveJurnal(data, userData.username);
+    }
+
+    function logout() {
+      location.reload();
+    }
+  </script>
+</body>
+</html>
